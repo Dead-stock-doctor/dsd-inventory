@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     redis_url: str = "redis://redis:6379/0"
     simulator_url: str = "http://simulator:8004"
     store_id: str = "store-1"
+    sim_seed: int = 42
+    seed_days: int = 30  # days of deliveries stocked into an empty store
 
 
 settings = Settings()
