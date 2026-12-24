@@ -171,3 +171,18 @@ async def test_events_wait_in_the_outbox_while_redis_is_down(api, redis, events,
     assert await events("price.approved") == []
     assert await flush_outbox() == 1 and await flush_outbox() == 0
     assert len(await events("price.approved")) == 1
+
+
+async def test_a_late_automatic_decision_never_undoes_an_approval(api, proposal):
+    await api.post("/proposals", json=proposal("p-1", price=36))
+    await api.post("/proposals/p-1/approve", json={}, headers={"X-User-Email": "boss@example.com"})
+    # This run read the old price of 60 before the approval.
+    late = (await api.post("/proposals", json=proposal("p-2", status="auto", price=60, discount=0))).json()
+    assert (late["price"], late["discount"]) == (36, 0.4)
+    assert (await api.get("/batches/B-MILK-001")).json()["price"] == 36
+
+
+async def test_an_automatic_price_below_the_floor_is_refused(api, proposal):
+    r = await api.post("/proposals", json=proposal("p-1", status="auto", price=1))
+    assert r.status_code == 422
+    assert (await api.get("/batches/B-MILK-001")).json()["price"] == 60
