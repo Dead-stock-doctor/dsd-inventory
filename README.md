@@ -19,6 +19,8 @@ Stock, batches, sales, the approval queue and the Watchdog worker.
 - A new proposal withdraws the batch's older pending one. So does the batch selling out or expiring. A withdrawn
   proposal is no longer listed, and approving it answers 409.
 - Only `markdown` and `bundle` change `batch.price`. Offers and B2B deals are private.
+- An automatic decision may lower `batch.price`, never raise it or take it below the batch's floor. If a manager set a
+  lower price while the run was going, the stored proposal and the answer carry that price.
 - A manager may go below the floor, not above the list price. `override` is true when the price really changed.
 - `price.proposed` adds nothing when the proposal is already stored, which is the normal case.
 - Events are written to the `outbox` table in the transaction they describe, then published in order. If Redis is

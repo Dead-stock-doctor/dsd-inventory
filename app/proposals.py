@@ -34,6 +34,21 @@ async def _lock_batch(s: AsyncSession, batch_id: str) -> Batch | None:
                           .execution_options(populate_existing=True))
 
 
+def _apply_auto_price(p: Proposal, batch: Batch) -> None:
+    """An automatic decision may lower the shelf price, never raise it (D39).
+
+    A run decides on the price it read when it started. If a manager approved a lower one meanwhile, that one stays,
+    and the stored proposal says so: the orchestrator labels the shelf with the price it gets back.
+    """
+    if p.price < min(batch.price, batch.floor_price):
+        raise HTTPException(422, f"an automatic price cannot go below the floor of {batch.floor_price}")
+    if p.price > batch.price:
+        if p.bundle_price is not None:
+            p.bundle_price = round(p.bundle_price + batch.price - p.price, 2)
+        p.price, p.discount = batch.price, round(1 - batch.price / batch.list_price, 4)
+    batch.price = p.price
+
+
 async def create(body: A.ProposalCreate) -> A.ProposalView:
     if (body.tier == "auto") != (body.status == "auto"):
         raise HTTPException(422, "tier auto goes with status auto, tier manager with status pending")
@@ -52,7 +67,7 @@ async def create(body: A.ProposalCreate) -> A.ProposalView:
         if body.status == "auto":
             p.approved_by = "guardrails"
             if body.action in SHELF_ACTIONS and body.price is not None:
-                batch.price = body.price
+                _apply_auto_price(p, batch)
         s.add(p)
         await s.flush()
         log.info("proposal stored",
