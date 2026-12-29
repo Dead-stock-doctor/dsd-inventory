@@ -8,6 +8,8 @@ Stock, batches, sales, the approval queue and the Watchdog worker.
 | Endpoint | Notes |
 |---|---|
 | `GET /stock` | every SKU; 0 units when out of stock |
+| `GET /stock/popular?days=` | units sold per SKU, most first |
+| `POST /stock/{sku}/restock` | a new batch at the original price; needs an `Idempotency-Key` |
 | `GET /batches?at_risk=`, `GET /batches/{id}` | batches delivered so far; `hours_to_expiry` follows the sim clock |
 | `POST /sales` | 409 when there are not enough units. One shelf sale per batch and hour; other channels can send an `Idempotency-Key` header |
 | `GET /proposals?status=` | newest first |

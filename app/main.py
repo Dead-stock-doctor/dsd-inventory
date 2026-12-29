@@ -1,10 +1,12 @@
 """inventory (A, :8002): stock, batches, sales and the approval queue. The Watchdog is app/watchdog.py."""
 import asyncio
+import hashlib
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, Header, HTTPException, Request
-from sqlalchemy import select, update
+from fastapi import FastAPI, Header, HTTPException, Query, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from dsd_common import bus
@@ -16,6 +18,7 @@ from dsd_contracts import api as A
 
 from . import proposals as queue
 from . import store
+from .catalogue import BY_SKU, restocked
 from .models import Batch, Sale, Sku
 from .risk import at_risk as surplus_by_batch
 from .settings import settings
@@ -74,6 +77,47 @@ async def stock():
             on_sale[b.sku].append(b)
     return [StockItem(sku=k.sku, name=k.name, category=k.category, units=sum(b.units for b in on_sale[k.sku]),
                       price=min((b.price for b in on_sale[k.sku]), default=k.list_price)) for k in skus]
+
+
+class RestockIn(BaseModel):
+    units: int = Field(gt=0, le=1000)
+
+
+class Popular(BaseModel):
+    sku: str
+    units: int
+
+
+@app.get("/stock/popular", response_model=list[Popular])
+async def popular(days: Annotated[int, Query(ge=1, le=60)] = 7):
+    """What sold best over the last days, on every channel; the best seller first."""
+    now = await get_now()
+    sold = func.sum(Sale.units)
+    async with Session() as s:
+        rows = await s.execute(select(Batch.sku, sold).join(Sale, Sale.batch_id == Batch.batch_id)
+                               .where(Sale.sim_day > now.day - days).group_by(Batch.sku)
+                               .order_by(sold.desc(), Batch.sku))
+        return [Popular(sku=sku, units=units) for sku, units in rows]
+
+
+@app.post("/stock/{sku}/restock", response_model=A.BatchRecord, status_code=201)
+async def restock(sku: str, body: RestockIn, key: Annotated[str, Header(alias="Idempotency-Key", min_length=8)]):
+    """A manager's extra delivery, on sale at once at the original price. The key makes a repeat harmless."""
+    item = BY_SKU.get(sku)
+    if item is None:
+        raise HTTPException(404, f"unknown product {sku}")
+    now = await get_now()
+    batch_id = f"B-{sku.rsplit('-', 1)[0]}-R{hashlib.sha256(f'{sku}:{key}'.encode()).hexdigest()[:10]}"
+    try:
+        async with Session.begin() as s:
+            if await s.get(Batch, batch_id) is None:
+                s.add(Batch(**restocked(item, batch_id, body.units, now.day, now.hour)))
+    except IntegrityError:  # the same request arrived twice at once
+        pass
+    async with Session() as s:
+        b = await s.get(Batch, batch_id)
+    log.info("restocked", extra={"batch_id": batch_id, "units": body.units})
+    return record(b, now)
 
 
 @app.get("/batches", response_model=list[A.BatchRecord])

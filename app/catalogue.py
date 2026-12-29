@@ -48,6 +48,25 @@ CATALOGUE: tuple[CatalogueItem, ...] = (
 )
 
 
+BY_SKU = {c.sku: c for c in CATALOGUE}
+MIDDAY = 12
+
+
+def restocked(c: CatalogueItem, batch_id: str, units: int, day: int, hour: int) -> dict:
+    """Column values of an extra delivery that is on the shelf from this hour, at the original price.
+
+    It is a batch of its own, because it has its own expiry date. One that comes after midday is dated from the next
+    morning, so food with a one-day life is not almost out of date when it arrives.
+    """
+    first = day if hour < MIDDAY else day + 1
+    return {
+        "batch_id": batch_id, "sku": c.sku, "units_received": units, "units": units, "unit_cost": c.unit_cost,
+        "list_price": c.list_price, "price": c.list_price, "floor_price": c.floor_price,
+        "arrives_at_hour": (day - 1) * 24 + hour,
+        "expires_at_hour": (first + c.shelf_days - 2) * 24 + c.expiry_hour,
+    }
+
+
 def deliveries(days: int, seed: int) -> list[dict]:
     """Column values of every batch arriving on days 1..days. Ids read `B-MILK-001`: SKU and arrival day."""
     rows = []
