@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from dsd_common import bus
 from dsd_common.clock import SimNow, get_now
 from dsd_common.log import bind_run_id, get_logger
+from dsd_common.metrics import instrument
 from dsd_common.redis_client import close_redis, init_redis
 from dsd_contracts import SaleCompleted, StockItem, day_key, hours_to_expiry, sim_time
 from dsd_contracts import api as A
@@ -43,6 +44,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title=SERVICE, description="Stock, batches, sales and the approval queue", lifespan=lifespan)
+instrument(app)
 
 
 @app.middleware("http")

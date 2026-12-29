@@ -7,6 +7,7 @@ transaction including its events (outbox), so handling a tick twice changes noth
 import asyncio
 import logging
 import math
+import os
 
 from redis.exceptions import RedisError
 from sqlalchemy import func, or_, select, update
@@ -128,6 +129,9 @@ async def run() -> None:
 
 def main() -> None:
     get_logger(NAME, settings.log_level)
+    if port := int(os.getenv("METRICS_PORT", "0")):  # D61: the worker has no HTTP app; serve /metrics alone
+        from prometheus_client import start_http_server
+        start_http_server(port)
     asyncio.run(run())
 
 
