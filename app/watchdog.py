@@ -18,7 +18,7 @@ from dsd_common.clock import CLOSE_HOUR, OPEN_HOUR, SimNow
 from dsd_common.db import advisory_lock
 from dsd_common.log import bind_run_id, get_logger
 from dsd_common.redis_client import init_redis
-from dsd_contracts import ActionRecord, CheckpointDue, DayClosed, OutcomeRecorded, idempotency_key
+from dsd_contracts import ActionRecord, CheckpointDue, DayClosed, OutcomeRecorded, day_key, idempotency_key
 
 from . import store
 from .models import Batch, Checkpoint, DayClose, Outcome, Proposal, Sale, SimHour
@@ -66,7 +66,7 @@ async def _raise_checkpoint(s: AsyncSession, now: SimNow) -> None:
     emit(s, "checkpoint.due",
          CheckpointDue(store_id=settings.store_id, sim_day=now.day, sim_hour=now.hour, batch_ids=list(due),
                        at_risk_units=units),
-         idempotency_key(f"day-{now.day}", settings.store_id, "checkpoint", now.hour))
+         day_key(now.day, settings.store_id, "checkpoint", now.hour))
     log.info("checkpoint due", extra={"sim_hour": now.hour, "batch_ids": list(due), "at_risk_units": units})
 
 

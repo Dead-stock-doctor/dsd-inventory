@@ -13,7 +13,7 @@ from dsd_common import bus
 from dsd_common.clock import SimNow, get_now
 from dsd_common.log import bind_run_id, get_logger
 from dsd_common.redis_client import close_redis, init_redis
-from dsd_contracts import SaleCompleted, StockItem, hours_to_expiry, idempotency_key, sim_time
+from dsd_contracts import SaleCompleted, StockItem, day_key, hours_to_expiry, sim_time
 from dsd_contracts import api as A
 
 from . import proposals as queue
@@ -155,7 +155,7 @@ async def record_sale(body: A.SaleIn,
     if body.units <= 0 or body.price < 0 or body.sim_day < 1 or not 0 <= body.sim_hour <= 23:
         raise HTTPException(422, "units must be positive, price not negative and the simulated time valid")
     hour = SimNow(body.sim_day, body.sim_hour).index
-    event_key = idempotency_key(f"day-{body.sim_day}", body.batch_id, body.channel, client_key or body.sim_hour)
+    event_key = day_key(body.sim_day, body.batch_id, body.channel, client_key or body.sim_hour)
     key = event_key if client_key or body.channel == "shelf" else None
     try:
         async with Session.begin() as s:
