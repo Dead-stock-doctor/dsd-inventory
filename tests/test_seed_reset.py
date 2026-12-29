@@ -1,4 +1,4 @@
-"""scripts/seed.py --reset empties the orchestrator too, and --reset-learning asks memory and learning to forget (D56)."""
+"""scripts/seed.py --reset empties the orchestrator too, and --reset-learning asks memory and learning to forget (D60)."""
 import importlib.util
 from pathlib import Path
 
