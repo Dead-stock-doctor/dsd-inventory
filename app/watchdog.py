@@ -86,6 +86,10 @@ async def _close_day(s: AsyncSession, day: int) -> None:
         sold, revenue = (await s.execute(select(
             func.coalesce(func.sum(Sale.units), 0), func.coalesce(func.sum(Sale.units * Sale.price), 0.0),
         ).where(Sale.batch_id == b.batch_id, Sale.sim_day == day))).one()
+        # Not on the shelf when the store opened (restocked during the day, or sold out to a web order the evening
+        # before): the simulator has no opening stock to replay, and one unknown batch would fail the whole night.
+        if b.arrives_at_hour > midnight + OPEN_HOUR or b.units + sold <= 0:
+            continue
         taken = await s.scalars(select(Proposal).where(
             Proposal.batch_id == b.batch_id, Proposal.sim_day == day,
             Proposal.status.in_(("auto", "approved", "overridden")),
