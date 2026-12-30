@@ -217,3 +217,31 @@ async def test_an_automatic_price_below_the_floor_is_refused(api, proposal):
     r = await api.post("/proposals", json=proposal("p-1", status="auto", price=1))
     assert r.status_code == 422
     assert (await api.get("/batches/B-MILK-001")).json()["price"] == 60
+
+
+async def test_approvals_report_lists_decisions_with_proposed_and_final_price(api, proposal):
+    """D66: auto and manager decisions, the agent's price kept beside an override; pending is not a decision."""
+    await api.post("/proposals", json=proposal("p-1", status="auto", price=54, lesson_ids=["L-1"]))
+    await api.post("/proposals", json=proposal("p-2", price=48, sim_hour=10))
+    await api.post("/proposals/p-2/approve", json={}, headers=BOSS)
+    await api.post("/proposals", json=proposal("p-3", price=45, sim_hour=11, agent="loyalty", action="offer"))
+    await api.post("/proposals/p-3/approve", json={"price": 50}, headers=BOSS)
+    await api.post("/proposals", json=proposal("p-4", price=42, sim_hour=12))  # still pending
+    rows = sorted((await api.get("/reports/approvals")).json(), key=lambda r: r["proposal_id"])
+    assert [(r["proposal_id"], r["tier"], r["proposed_price"], r["final_price"], r["override"], r["approved_by"])
+            for r in rows] == [("p-1", "auto", 54, 54, False, "guardrails"),
+                               ("p-2", "manager", 48, 48, False, "boss@example.com"),
+                               ("p-3", "manager", 45, 50, True, "boss@example.com")]
+    assert rows[0]["lesson_ids"] == ["L-1"] and rows[2]["sku"] == "MILK-1L"
+
+
+async def test_approvals_report_filters(api, proposal):
+    await api.post("/proposals", json=proposal("p-1", status="auto", price=54))
+    await api.post("/proposals", json=proposal("p-2", price=48, agent="loyalty", action="offer"))
+    await api.post("/proposals/p-2/approve", json={}, headers=BOSS)
+    ids = lambda r: [x["proposal_id"] for x in r.json()]  # noqa: E731
+    assert ids(await api.get("/reports/approvals", params={"tier": "auto"})) == ["p-1"]
+    assert ids(await api.get("/reports/approvals", params={"agent": "loyalty"})) == ["p-2"]
+    assert ids(await api.get("/reports/approvals", params={"approver": "boss@example.com"})) == ["p-2"]
+    assert ids(await api.get("/reports/approvals", params={"day": 2})) == []
+    assert (await api.get("/reports/approvals", params={"tier": "boss"})).status_code == 422

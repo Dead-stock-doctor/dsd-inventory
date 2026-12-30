@@ -199,6 +199,13 @@ async def create_proposal(body: A.ProposalCreate):
         return await queue.create(body)
 
 
+@app.get("/reports/approvals", response_model=list[A.ApprovalRow])
+async def approvals_report(day: Annotated[int | None, Query(ge=1)] = None, agent: str | None = None,
+                           tier: Literal["auto", "manager"] | None = None, approver: str | None = None):
+    """Who decided each price: proposed and final price, override, approver, lessons cited (D66). Read-only."""
+    return await queue.approvals(day, agent, tier, approver)
+
+
 @app.post("/proposals/{proposal_id}/approve", response_model=A.ProposalView)
 async def approve(proposal_id: str, body: A.ApproveIn, x_user_email: Annotated[str, Header(alias="X-User-Email")]):
     """Approve as proposed, or with another price (an override). Approving again returns the first decision."""
