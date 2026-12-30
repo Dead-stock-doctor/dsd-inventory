@@ -39,7 +39,12 @@ async def test_save_then_load_restores_rows_sequences_and_the_clock(tmp_path):
         await redis.hset("sim:now", mapping={"day": 10, "hour": 21})
         await redis.set("b2b:reply:B-1", '{"text": "no"}')
 
+        (tmp_path / "s" / "db").mkdir(parents=True)
+        (tmp_path / "s" / "db" / "inventory.gone.csv.gz").write_text("from an earlier save")
+        (tmp_path / "s" / "README.md").write_text("kept")
         manifest = await snap.save(conn, redis, tmp_path / "s", seed=42)
+        assert (tmp_path / "s" / "README.md").read_text() == "kept"
+        assert not (tmp_path / "s" / "db" / "inventory.gone.csv.gz").exists()
         assert manifest["seed"] == 42 and manifest["recorded_at"].startswith("2026-12-30T10:00:00")
         assert manifest["tables"] == {"inventory.sale": 2, "learning.nightly_run": 1, "memory.lesson": 1}
         assert json.loads((tmp_path / "s" / "manifest.json").read_text())["tables"]["inventory.sale"] == 2

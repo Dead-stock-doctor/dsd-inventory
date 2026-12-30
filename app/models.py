@@ -92,6 +92,8 @@ class Outcome(Base):
     units_sold: Mapped[int]
     units_wasted: Mapped[int]
     actions: Mapped[list] = mapped_column(JSON)
+    total_revenue: Mapped[float | None] = mapped_column(default=None)  # every day's sales (D68)
+    total_units_sold: Mapped[int | None] = mapped_column(default=None)
 
 
 class DayClose(Base):

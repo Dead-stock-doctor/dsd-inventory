@@ -60,6 +60,7 @@ async def test_day_close_records_one_outcome_per_finished_batch(api, events, sal
     assert set(outcomes) == {"B-MILK-001", "B-BREAD-001", "B-SALAD-001"}
     milk: OutcomeRecorded = outcomes["B-MILK-001"]
     assert (milk.units_sold, milk.units_wasted, milk.revenue) == (14, start - 14, 14 * 60)
+    assert (milk.total_units_sold, milk.total_revenue) == (14, 14 * 60)  # a one-day batch: its life is that day
     assert [(a.proposal_id, a.tier, a.price, a.approved_by) for a in milk.actions] == [
         ("p-1", "auto", 48, "guardrails"), ("p-2", "manager", 36, "boss@example.com")]
     assert milk.actions[0].category == "dairy" and milk.actions[0].hours_to_expiry == 11
@@ -84,3 +85,16 @@ async def test_a_sold_out_batch_has_an_outcome_without_waste(api, events, sale):
     await run_hours(api, sale)
     curd = next(o for o in map(payload_of, await events("outcome.recorded")) if o.batch_id == "B-CURD-001")
     assert (curd.units_sold, curd.units_wasted) == (units, 0)
+
+
+async def test_an_outcome_keeps_the_last_day_for_the_replay_and_the_whole_life_for_money(api, events, sale):
+    """D68: fish sells on day 1 and finishes on day 2."""
+    await api.post("/sales", json=sale("B-FISH-001", 2, 300.0, day=1, hour=10))
+    await run_hours(api, sale)
+    await clock.set_now(SimNow(2, OPEN_HOUR))
+    await api.post("/sales", json=sale("B-FISH-001", 1, 250.0, day=2, hour=10))
+    await run_hours(api, sale, day=2)
+    fish = next(o for o in map(payload_of, await events("outcome.recorded")) if o.batch_id == "B-FISH-001")
+    assert fish.sim_day == 2
+    assert (fish.units_sold, fish.revenue) == (1, 250.0)
+    assert (fish.total_units_sold, fish.total_revenue) == (3, 850.0)
