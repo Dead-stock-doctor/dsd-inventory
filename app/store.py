@@ -21,7 +21,11 @@ _SEED_LOCK, _OUTBOX_LOCK = 7_302_001, 7_302_002
 log = logging.getLogger("inventory.store")
 
 # Columns added after a table first shipped: create_all never alters an existing table.
-UPGRADES = ("ALTER TABLE proposal ADD COLUMN IF NOT EXISTS proposed_price double precision",)  # D66
+UPGRADES = (
+    "ALTER TABLE proposal ADD COLUMN IF NOT EXISTS proposed_price double precision",  # D66
+    "ALTER TABLE outcome ADD COLUMN IF NOT EXISTS total_revenue double precision",  # D68
+    "ALTER TABLE outcome ADD COLUMN IF NOT EXISTS total_units_sold integer",  # D68
+)
 
 engine = get_engine(settings.database_url, schema=SCHEMA)
 Session = session_factory(engine)

@@ -255,6 +255,8 @@ async def test_start_up_adds_columns_an_older_database_lacks(api):
     from app import store
     async with store.engine.begin() as conn:
         await conn.execute(text("ALTER TABLE proposal DROP COLUMN proposed_price"))
+        await conn.execute(text("ALTER TABLE outcome DROP COLUMN total_revenue, DROP COLUMN total_units_sold"))
     await store.init()
     async with store.engine.connect() as conn:
         assert "proposed_price" in (await conn.execute(text("SELECT * FROM proposal LIMIT 0"))).keys()
+        assert {"total_revenue", "total_units_sold"} <= set((await conn.execute(text("SELECT * FROM outcome LIMIT 0"))).keys())

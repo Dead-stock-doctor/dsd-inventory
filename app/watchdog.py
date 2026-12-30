@@ -87,6 +87,10 @@ async def _close_day(s: AsyncSession, day: int) -> None:
         sold, revenue = (await s.execute(select(
             func.coalesce(func.sum(Sale.units), 0), func.coalesce(func.sum(Sale.units * Sale.price), 0.0),
         ).where(Sale.batch_id == b.batch_id, Sale.sim_day == day))).one()
+        # The whole life of the batch, for money reports (D68); the replay above compares only today.
+        total_sold, total_revenue = (await s.execute(select(
+            func.coalesce(func.sum(Sale.units), 0), func.coalesce(func.sum(Sale.units * Sale.price), 0.0),
+        ).where(Sale.batch_id == b.batch_id))).one()
         # Not on the shelf when the store opened (restocked during the day, or sold out to a web order the evening
         # before): the simulator has no opening stock to replay, and one unknown batch would fail the whole night.
         if b.arrives_at_hour > midnight + OPEN_HOUR or b.units + sold <= 0:
@@ -101,7 +105,8 @@ async def _close_day(s: AsyncSession, day: int) -> None:
             category=b.item.category, sim_hour=p.sim_hour,
             hours_to_expiry=b.expires_at_hour - (midnight + p.sim_hour)) for p in taken]
         out = OutcomeRecorded(batch_id=b.batch_id, sim_day=day, revenue=round(float(revenue), 2),
-                              units_sold=int(sold), units_wasted=b.units, actions=actions)
+                              units_sold=int(sold), units_wasted=b.units, actions=actions,
+                              total_revenue=round(float(total_revenue), 2), total_units_sold=int(total_sold))
         s.add(Outcome(**out.model_dump()))
         emit(s, "outcome.recorded", out, idempotency_key(run, b.batch_id, "outcome", "close"))
     emit(s, "day.closed", DayClosed(store_id=settings.store_id, sim_day=day),
