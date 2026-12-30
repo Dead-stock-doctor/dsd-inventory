@@ -20,13 +20,24 @@ SCHEMA = "inventory"
 _SEED_LOCK, _OUTBOX_LOCK = 7_302_001, 7_302_002
 log = logging.getLogger("inventory.store")
 
+# Columns added after a table first shipped: create_all never alters an existing table.
+UPGRADES = ("ALTER TABLE proposal ADD COLUMN IF NOT EXISTS proposed_price double precision",)  # D66
+
 engine = get_engine(settings.database_url, schema=SCHEMA)
 Session = session_factory(engine)
 
 
+async def _create() -> None:
+    await create_tables(engine, Base.metadata, schema=SCHEMA)
+    if engine.dialect.name == "postgresql":
+        async with engine.begin() as conn:
+            for statement in UPGRADES:
+                await conn.execute(text(statement))
+
+
 async def init() -> None:
     """Create the tables, and stock an empty store so a fresh `docker compose up` is ready to run."""
-    await create_tables(engine, Base.metadata, schema=SCHEMA)
+    await _create()
     async with Session.begin() as s:
         await advisory_lock(s, _SEED_LOCK)
         if not await s.scalar(select(func.count()).select_from(Batch)):
@@ -45,7 +56,7 @@ async def _add_stock(s: AsyncSession, days: int, seed: int) -> int:
 
 async def reseed(days: int, seed: int) -> int:
     """Empty every inventory table and stock the store again; returns the number of batches."""
-    await create_tables(engine, Base.metadata, schema=SCHEMA)
+    await _create()
     async with Session.begin() as s:
         await advisory_lock(s, _SEED_LOCK)
         if engine.dialect.name == "postgresql":

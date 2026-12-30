@@ -245,3 +245,16 @@ async def test_approvals_report_filters(api, proposal):
     assert ids(await api.get("/reports/approvals", params={"approver": "boss@example.com"})) == ["p-2"]
     assert ids(await api.get("/reports/approvals", params={"day": 2})) == []
     assert (await api.get("/reports/approvals", params={"tier": "boss"})).status_code == 422
+
+
+@on_postgres
+async def test_start_up_adds_columns_an_older_database_lacks(api):
+    """D66 added proposal.proposed_price; create_all never alters a table that already exists."""
+    from sqlalchemy import text
+
+    from app import store
+    async with store.engine.begin() as conn:
+        await conn.execute(text("ALTER TABLE proposal DROP COLUMN proposed_price"))
+    await store.init()
+    async with store.engine.connect() as conn:
+        assert "proposed_price" in (await conn.execute(text("SELECT * FROM proposal LIMIT 0"))).keys()
