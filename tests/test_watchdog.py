@@ -50,7 +50,7 @@ async def test_day_close_records_one_outcome_per_finished_batch(api, events, sal
     await api.post("/proposals", json=proposal("p-0", sim_hour=9))
     await api.post("/proposals", json=proposal("p-1", status="auto", price=48, lesson_ids=["L-1"]))
     await api.post("/proposals", json=proposal("p-2", price=30, sim_hour=13))
-    await api.post("/proposals/p-2/approve", json={"price": 36}, headers=BOSS)
+    await api.post("/proposals/p-2/approve", json={"price": 36, "confirm": True}, headers=BOSS)  # below cost (D64)
     await api.post("/proposals", json=proposal("p-3", price=30, sim_hour=15))  # nobody answers
     await run_hours(api, sale)
     await on_tick(SimNow(1, CLOSE_HOUR))

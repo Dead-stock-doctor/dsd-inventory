@@ -102,12 +102,43 @@ async def test_simultaneous_approvals_publish_once(api, events, proposal):
     assert len(await events("price.approved")) == 1
 
 
-async def test_override_may_go_below_the_floor_but_not_above_the_list_price(api, events, proposal):
+async def test_override_may_not_go_below_the_floor_or_above_the_list_price(api, events, proposal):
+    """D64: milk lists at 60, costs 38, floor 30."""
     await api.post("/proposals", json=proposal())
     assert (await api.post("/proposals/p-1/approve", json={"price": 61}, headers=BOSS)).status_code == 422
-    r = (await api.post("/proposals/p-1/approve", json={"price": 24}, headers=BOSS)).json()
-    assert (r["status"], r["price"], r["discount"], r["current_price"]) == ("overridden", 24, 0.6, 60)
+    r = await api.post("/proposals/p-1/approve", json={"price": 24, "confirm": True}, headers=BOSS)
+    assert r.status_code == 400
+    assert "below this batch's floor price of Rs 30.00" in r.json()["detail"]
+    assert (await api.get("/proposals", params={"status": "pending"})).json()[0]["status"] == "pending"
+    assert await events("price.approved") == []
+    assert (await milk(api))["price"] == 60
+
+
+async def test_override_below_unit_cost_needs_confirm(api, events, proposal):
+    await api.post("/proposals", json=proposal())
+    r = await api.post("/proposals/p-1/approve", json={"price": 32}, headers=BOSS)
+    assert r.status_code == 428
+    assert "below this batch's unit cost of Rs 38.00" in r.json()["detail"] and "confirm=true" in r.json()["detail"]
+    assert await events("price.approved") == []
+    r = (await api.post("/proposals/p-1/approve", json={"price": 32, "confirm": True}, headers=BOSS)).json()
+    assert (r["status"], r["price"], r["current_price"]) == ("overridden", 32, 60)
     assert (await events("price.approved"))[0].payload["override"] is True
+
+
+async def test_override_at_or_above_cost_and_the_floor_itself_need_no_confirm(api, proposal):
+    await api.post("/proposals", json=proposal("p-1"))
+    assert (await api.post("/proposals/p-1/approve", json={"price": 38}, headers=BOSS)).json()["status"] == "overridden"
+    await api.post("/proposals", json=proposal("p-2"))
+    assert (await api.post("/proposals/p-2/approve", json={"price": 30}, headers=BOSS)).status_code == 428
+    r = await api.post("/proposals/p-2/approve", json={"price": 30, "confirm": True}, headers=BOSS)
+    assert r.json()["status"] == "overridden"  # exactly the floor is allowed
+
+
+async def test_approving_as_proposed_needs_no_confirm_and_the_view_shows_unit_cost(api, proposal):
+    await api.post("/proposals", json=proposal(price=33.0))  # an agent's price below cost near expiry
+    view = (await api.get("/proposals", params={"status": "pending"})).json()[0]
+    assert (view["floor_price"], view["unit_cost"]) == (30, 38)
+    assert (await api.post("/proposals/p-1/approve", json={}, headers=BOSS)).json()["status"] == "approved"
 
 
 async def test_approve_needs_a_manager_and_a_known_proposal(api):
