@@ -24,7 +24,7 @@ def view(p: Proposal) -> A.ProposalView:
     fields = {k: getattr(p, k) for k in A.ProposalCreate.model_fields if k != "status"}
     return A.ProposalView(**fields, status="pending" if undecided else p.status, sku=p.batch.sku,
                           current_price=p.batch.price if undecided else p.previous_price,
-                          list_price=p.batch.list_price, floor_price=p.batch.floor_price,
+                          list_price=p.batch.list_price, floor_price=p.batch.floor_price, unit_cost=p.batch.unit_cost,
                           created_at=sim_time(p.sim_day, p.sim_hour))
 
 
@@ -95,7 +95,7 @@ async def on_price_proposed(event: Event) -> None:
         raise LookupError(err.detail) from err
 
 
-async def approve(proposal_id: str, price: float | None, email: str) -> A.ProposalView:
+async def approve(proposal_id: str, price: float | None, email: str, confirm: bool = False) -> A.ProposalView:
     async with Session.begin() as s:
         batch_id = await s.scalar(select(Proposal.batch_id).where(Proposal.proposal_id == proposal_id))
         if batch_id is None:
@@ -111,10 +111,17 @@ async def approve(proposal_id: str, price: float | None, email: str) -> A.Propos
         final = p.price if price is None else round(price, 2)
         if final is None:
             raise HTTPException(422, "this proposal has no price; send one")
-        # Below the floor is the manager's call (the page warns); above the list price is a typo.
+        # Above the list price is a typo.
         if not 0 < final <= batch.list_price:
             raise HTTPException(422, f"price must be above 0 and at most {batch.list_price}")
         override = final != p.price
+        # D64: a manager's price may not go below the floor, and below unit cost only when confirmed.
+        if override and final < batch.floor_price:
+            raise HTTPException(400, f"Rs {final:.2f} is below this batch's floor price of Rs {batch.floor_price:.2f}; "
+                                     f"choose Rs {batch.floor_price:.2f} or more")
+        if override and final < batch.unit_cost and not confirm:
+            raise HTTPException(428, f"Rs {final:.2f} is below this batch's unit cost of Rs {batch.unit_cost:.2f}, "
+                                     "so it sells at a loss; send confirm=true to approve it anyway")
         p.previous_price = batch.price
         if override:
             p.price, p.discount = final, round(1 - final / batch.list_price, 4)

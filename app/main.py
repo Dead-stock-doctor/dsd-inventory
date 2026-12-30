@@ -202,4 +202,4 @@ async def create_proposal(body: A.ProposalCreate):
 @app.post("/proposals/{proposal_id}/approve", response_model=A.ProposalView)
 async def approve(proposal_id: str, body: A.ApproveIn, x_user_email: Annotated[str, Header(alias="X-User-Email")]):
     """Approve as proposed, or with another price (an override). Approving again returns the first decision."""
-    return await queue.approve(proposal_id, body.price, x_user_email)
+    return await queue.approve(proposal_id, body.price, x_user_email, body.confirm)

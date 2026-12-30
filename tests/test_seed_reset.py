@@ -1,4 +1,5 @@
-"""scripts/seed.py --reset empties the orchestrator too, and --reset-learning asks memory and learning to forget (D60)."""
+"""scripts/seed.py --reset empties the orchestrator and the storefront's run data too, and --reset-learning asks memory and learning to forget (D60)."""
+import asyncio
 import importlib.util
 from pathlib import Path
 
@@ -71,3 +72,67 @@ async def test_clear_orchestrator_without_the_schema_does_nothing():
         await conn.execute(text("DROP SCHEMA IF EXISTS orchestrator CASCADE"))
     assert await seed.clear_orchestrator(store.engine) == []
     await store.engine.dispose()
+
+
+async def _make_storefront(conn):
+    await conn.execute(text("DROP SCHEMA IF EXISTS storefront CASCADE"))
+    await conn.execute(text("CREATE SCHEMA storefront"))
+    await conn.execute(text("CREATE TABLE storefront.business (id text PRIMARY KEY)"))
+    await conn.execute(text("CREATE TABLE storefront.document (id text PRIMARY KEY,"
+                            " business_id text NOT NULL REFERENCES storefront.business)"))
+    await conn.execute(text("CREATE TABLE storefront.shop_order (id text PRIMARY KEY)"))
+    await conn.execute(text("CREATE TABLE storefront.order_line (order_id text NOT NULL"
+                            " REFERENCES storefront.shop_order, position int, batch_id text)"))
+    await conn.execute(text("CREATE TABLE storefront.deal (id text PRIMARY KEY,"
+                            " business_id text NOT NULL REFERENCES storefront.business)"))
+    await conn.execute(text("CREATE TABLE storefront.demo_window (id int PRIMARY KEY)"))
+    await conn.execute(text("INSERT INTO storefront.business VALUES ('b1')"))
+    await conn.execute(text("INSERT INTO storefront.document VALUES ('d1', 'b1')"))
+    await conn.execute(text("INSERT INTO storefront.shop_order VALUES ('o1')"))
+    await conn.execute(text("INSERT INTO storefront.order_line VALUES ('o1', 0, 'B-MILK-001')"))
+    await conn.execute(text("INSERT INTO storefront.deal VALUES ('x1', 'b1')"))
+    await conn.execute(text("INSERT INTO storefront.demo_window VALUES (1)"))
+
+
+async def _counts(conn):
+    return {t: await conn.scalar(text(f"SELECT count(*) FROM storefront.{t}"))
+            for t in ("business", "document", "shop_order", "order_line", "deal", "demo_window")}
+
+
+@on_postgres
+async def test_clear_storefront_empties_orders_deals_and_the_window_but_keeps_businesses():
+    async with store.engine.begin() as conn:
+        await _make_storefront(conn)
+    cleared = await seed.clear_storefront(store.engine)
+    assert set(cleared) == {"shop_order", "order_line", "deal", "demo_window"}
+    async with store.engine.begin() as conn:
+        assert await _counts(conn) == {"business": 1, "document": 1, "shop_order": 0, "order_line": 0, "deal": 0,
+                                       "demo_window": 0}
+        await conn.execute(text("DROP SCHEMA storefront CASCADE"))
+    await store.engine.dispose()
+
+
+@on_postgres
+async def test_clear_storefront_with_businesses_empties_every_table():
+    async with store.engine.begin() as conn:
+        await _make_storefront(conn)
+    await seed.clear_storefront(store.engine, businesses=True)
+    async with store.engine.begin() as conn:
+        assert set((await _counts(conn)).values()) == {0}
+        await conn.execute(text("DROP SCHEMA storefront CASCADE"))
+    await store.engine.dispose()
+
+
+@on_postgres
+async def test_clear_storefront_without_the_schema_does_nothing():
+    async with store.engine.begin() as conn:
+        await conn.execute(text("DROP SCHEMA IF EXISTS storefront CASCADE"))
+    assert await seed.clear_storefront(store.engine) == []
+    await store.engine.dispose()
+
+
+def test_reset_businesses_needs_reset(monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["seed.py", "--reset-businesses"])
+    with pytest.raises(SystemExit):
+        asyncio.run(seed.main())
+    assert "--reset-businesses needs --reset" in capsys.readouterr().err
