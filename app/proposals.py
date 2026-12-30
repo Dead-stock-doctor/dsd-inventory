@@ -63,7 +63,7 @@ async def create(body: A.ProposalCreate) -> A.ProposalView:
             return view(existing)
         await s.execute(update(Proposal).where(Proposal.batch_id == body.batch_id, Proposal.status == "pending")
                         .values(status=WITHDRAWN))
-        p = Proposal(**body.model_dump(), previous_price=batch.price, batch=batch)
+        p = Proposal(**body.model_dump(), proposed_price=body.price, previous_price=batch.price, batch=batch)
         if body.status == "auto":
             p.approved_by = "guardrails"
             if body.action in SHELF_ACTIONS and body.price is not None:
@@ -144,3 +144,26 @@ async def listing(status: str | None) -> list[A.ProposalView]:
     async with Session() as s:
         return [view(p) for p in await s.scalars(
             q.order_by(Proposal.sim_day.desc(), Proposal.sim_hour.desc(), Proposal.proposal_id))]
+
+
+DECIDED = ("auto", "approved", "overridden")
+
+
+async def approvals(day: int | None, agent: str | None, tier: str | None, approver: str | None) -> list[A.ApprovalRow]:
+    """Decided prices, newest first (D66). Pending and withdrawn proposals are not decisions."""
+    q = select(Proposal).where(Proposal.status.in_(DECIDED))
+    if day is not None:
+        q = q.where(Proposal.sim_day == day)
+    if agent:
+        q = q.where(Proposal.agent == agent)
+    if tier:
+        q = q.where(Proposal.tier == tier)
+    if approver:
+        q = q.where(Proposal.approved_by == approver)
+    async with Session() as s:
+        rows = await s.scalars(q.order_by(Proposal.sim_day.desc(), Proposal.sim_hour.desc(), Proposal.proposal_id))
+        return [A.ApprovalRow(
+            proposal_id=p.proposal_id, batch_id=p.batch_id, sku=p.batch.sku, agent=p.agent, action=p.action,
+            tier="auto" if p.status == "auto" else "manager", proposed_price=p.proposed_price, final_price=p.price,
+            override=p.status == "overridden", approved_by=p.approved_by, sim_day=p.sim_day, sim_hour=p.sim_hour,
+            lesson_ids=list(p.lesson_ids or [])) for p in rows]

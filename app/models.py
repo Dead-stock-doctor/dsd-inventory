@@ -52,6 +52,7 @@ class Proposal(Base):
     agent: Mapped[str]
     action: Mapped[str]
     price: Mapped[float | None]  # the final price once approved
+    proposed_price: Mapped[float | None] = mapped_column(default=None)  # what the agent proposed; kept on override
     discount: Mapped[float | None]
     bundle_price: Mapped[float | None]
     items: Mapped[list] = mapped_column(JSON)
