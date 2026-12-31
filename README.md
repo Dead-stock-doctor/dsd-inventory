@@ -3,6 +3,14 @@
 
 Part of Dead Stock Doctor: the whole system, its docs and how to run it are in [dead-stock-doctor/dsd-platform](https://github.com/dead-stock-doctor/dsd-platform).
 
+**In short:**
+
+- Batches, stock, shelf labels and the proposal queue, plus the Watchdog.
+- The Watchdog flags batches that will not sell by expiry at today's price (`checkpoint.due`).
+- Guardrails decide every proposal: small cuts auto-approve, larger ones wait for a manager.
+- Refuses prices below the floor (400) and below cost without confirmation (428).
+- Approving a proposal changes the shelf label at once (checkpoint 1: 60 → 42).
+
 - **Owner:** Dev Tank (A), team `@dead-stock-doctor/team-data`
 - **Port:** 8002
 - **Image:** `ghcr.io/dead-stock-doctor/dsd-inventory:<git sha>` (and `:main`)
