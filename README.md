@@ -1,3 +1,45 @@
+<!-- repo-header -->
+# dsd-inventory
+
+Part of Dead Stock Doctor: the whole system, its docs and how to run it are in [dead-stock-doctor/dsd-platform](https://github.com/dead-stock-doctor/dsd-platform).
+
+- **Owner:** Dev Tank (A), team `@dead-stock-doctor/team-data`
+- **Port:** 8002
+- **Image:** `ghcr.io/dead-stock-doctor/dsd-inventory:<git sha>` (and `:main`)
+
+## Endpoints
+
+- `GET /batches`
+- `GET /batches/{batch_id}`
+- `GET /health`
+- `GET /proposals`
+- `POST /proposals`
+- `POST /proposals/{proposal_id}/approve`
+- `GET /reports/approvals`
+- `POST /sales`
+- `GET /stock`
+- `GET /stock/popular`
+- `POST /stock/{sku}/restock`
+
+## Run
+
+```sh
+docker build -t dsd-inventory . && docker run --env-file .env -p 8002:8002 dsd-inventory
+# or the whole system: see dsd-platform (make clone-all && make up)
+```
+
+## Test
+
+```sh
+uv sync
+uv run ruff check .
+uv run pytest -q
+```
+
+The database tests need Postgres with pgvector: set `DATABASE_URL` and `TEST_DATABASE_URL` to `postgresql+asyncpg://dsd:dsd@localhost:5432/dsd` (CI starts `pgvector/pgvector:pg16`); without them they skip or use SQLite.
+
+<!-- /repo-header -->
+
 # inventory
 
 Stock, batches, sales, the approval queue and the Watchdog worker.
